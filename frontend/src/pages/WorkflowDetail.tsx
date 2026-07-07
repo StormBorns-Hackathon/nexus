@@ -6,28 +6,29 @@ import { TraceStep } from "@/components/trace/TraceStep"
 import { LiveIndicator } from "@/components/trace/LiveIndicator"
 import { useWorkflowDetail } from "@/lib/queries"
 import type { AgentName, StepType, WorkflowStep } from "@/types"
+import { useEffect } from "react"
 
 const runningPlaceholders: Array<{
   agent_name: AgentName
   step_type: StepType
   message: string
 }> = [
-  {
-    agent_name: "planner",
-    step_type: "thinking",
-    message: "Planning the investigation...",
-  },
-  {
-    agent_name: "researcher",
-    step_type: "thinking",
-    message: "Waiting for the research agent...",
-  },
-  {
-    agent_name: "action",
-    step_type: "thinking",
-    message: "Action agent will prepare the Slack update...",
-  },
-]
+    {
+      agent_name: "planner",
+      step_type: "thinking",
+      message: "Planning the investigation...",
+    },
+    {
+      agent_name: "researcher",
+      step_type: "thinking",
+      message: "Waiting for the research agent...",
+    },
+    {
+      agent_name: "action",
+      step_type: "thinking",
+      message: "Action agent will prepare the Slack update...",
+    },
+  ]
 
 function buildPlaceholderSteps(workflowId: string): WorkflowStep[] {
   return runningPlaceholders.map((step, index) => ({
@@ -46,6 +47,29 @@ function buildPlaceholderSteps(workflowId: string): WorkflowStep[] {
 export function WorkflowDetail() {
   const { id } = useParams<{ id: string }>()
   const { data, isLoading, isError } = useWorkflowDetail(id ?? "")
+
+  useEffect(() => {
+    const wsUrl = import.meta.env.VITE_WS_URL
+    if (!wsUrl) {
+      console.error("VITE_WS_URL is not configured")
+      return
+    }
+
+    const ws = new WebSocket(`${wsUrl}workflows/${id}`)
+
+    ws.onopen = () => {
+      console.log("connected")
+    }
+
+    ws.onmessage = (event) => {
+      const data = JSON.parse(event.data)
+      console.log(data)
+    }
+
+    return () => {
+      ws.close()
+    }
+  }, [])
 
   if (isLoading) {
     return (
@@ -82,8 +106,8 @@ export function WorkflowDetail() {
   const duration =
     workflow.completed_at && workflow.created_at
       ? Math.round(
-          (new Date(workflow.completed_at).getTime() - new Date(workflow.created_at).getTime()) / 1000
-        )
+        (new Date(workflow.completed_at).getTime() - new Date(workflow.created_at).getTime()) / 1000
+      )
       : null
 
   return (
