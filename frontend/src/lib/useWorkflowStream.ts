@@ -19,9 +19,14 @@ type CompletedEvent = {
   result_summary: string | null
 }
 
-type StreamEvent = StepEvent | CompletedEvent
+type ReadyEvent = {
+  event: "ready"
+  workflow_id: string
+}
 
-export function workflowSocketUrl(workflowId: string, token: string): string | null {
+type StreamEvent = StepEvent | CompletedEvent | ReadyEvent
+
+export function workflowSocketUrl(workflowId: string): string | null {
   const configured = import.meta.env.VITE_WS_URL as string | undefined
   const backend = import.meta.env.VITE_BACKEND_URL as string | undefined
   let base: string
@@ -32,7 +37,7 @@ export function workflowSocketUrl(workflowId: string, token: string): string | n
   } else {
     return null
   }
-  return `${base}workflows/${workflowId}?token=${encodeURIComponent(token)}`
+  return `${base}workflows/${workflowId}`
 }
 
 function toStep(workflowId: string, event: StepEvent, index: number): WorkflowStep {
@@ -61,15 +66,14 @@ export function useWorkflowStream(
     if (!workflowId || !enabled) return
     const token = localStorage.getItem("nexus_token")
     if (!token) return
-    const url = workflowSocketUrl(workflowId, token)
+    const url = workflowSocketUrl(workflowId)
     if (!url) return
 
     const detailKey = queryKeys.workflowDetail(workflowId)
     const ws = new WebSocket(url)
 
     ws.onopen = () => {
-      onLiveChange(true)
-      queryClient.invalidateQueries({ queryKey: detailKey })
+      ws.send(JSON.stringify({ type: "auth", token }))
     }
 
     ws.onmessage = (message) => {
@@ -77,6 +81,12 @@ export function useWorkflowStream(
       try {
         event = JSON.parse(message.data)
       } catch {
+        return
+      }
+
+      if (event.event === "ready") {
+        onLiveChange(true)
+        queryClient.invalidateQueries({ queryKey: detailKey })
         return
       }
 
