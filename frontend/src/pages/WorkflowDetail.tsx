@@ -6,7 +6,8 @@ import { TraceStep } from "@/components/trace/TraceStep"
 import { LiveIndicator } from "@/components/trace/LiveIndicator"
 import { useWorkflowDetail } from "@/lib/queries"
 import type { AgentName, StepType, WorkflowStep } from "@/types"
-import { useEffect } from "react"
+import { useState } from "react"
+import { useWorkflowStream } from "@/lib/useWorkflowStream"
 
 const runningPlaceholders: Array<{
   agent_name: AgentName
@@ -46,30 +47,13 @@ function buildPlaceholderSteps(workflowId: string): WorkflowStep[] {
 
 export function WorkflowDetail() {
   const { id } = useParams<{ id: string }>()
-  const { data, isLoading, isError } = useWorkflowDetail(id ?? "")
-
-  useEffect(() => {
-    const wsUrl = import.meta.env.VITE_WS_URL
-    if (!wsUrl) {
-      console.error("VITE_WS_URL is not configured")
-      return
-    }
-
-    const ws = new WebSocket(`${wsUrl}workflows/${id}`)
-
-    ws.onopen = () => {
-      console.log("connected")
-    }
-
-    ws.onmessage = (event) => {
-      const data = JSON.parse(event.data)
-      console.log(data)
-    }
-
-    return () => {
-      ws.close()
-    }
-  }, [])
+  const [live, setLive] = useState(false)
+  const { data, isLoading, isError } = useWorkflowDetail(
+    id ?? "",
+    live ? { refetchInterval: false } : undefined,
+  )
+  const status = data?.workflow.status
+  useWorkflowStream(id, status === "pending" || status === "running", setLive)
 
   if (isLoading) {
     return (

@@ -9,6 +9,9 @@ class WebSocketManager:
 
     async def connect(self, workflow_id, websocket: WebSocket):
         await websocket.accept()
+        self.register(workflow_id, websocket)
+
+    def register(self, workflow_id, websocket: WebSocket):
         key = str(workflow_id)
         if key not in self.active_connections:
             self.active_connections[key] = set()
